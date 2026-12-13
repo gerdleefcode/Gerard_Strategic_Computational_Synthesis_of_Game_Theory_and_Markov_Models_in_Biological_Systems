@@ -1,0 +1,838 @@
+% main.tex -- compile with pdfLaTeX in Overleaf.
+%
+% Upload these files to the project root alongside main.tex:
+%   fig1_game_theory.png
+%   fig2_spatial_game.png
+%   fig2_spatial_pd_animation.gif
+%   fig3_dna_markov.png
+%   fig4_cpg_hmm.png
+%
+% Optional: upload numerical_results.txt to embed the original log.
+%
+% The GIF is embedded as a PDF attachment without any conversion.
+% For optional in-page playback, run these commands locally with ImageMagick:
+%   mkdir -p anim
+%   magick fig2_spatial_pd_animation.gif -coalesce +repage -scene 0 anim/frame-%03d.png
+% Upload the complete sequence anim/frame-000.png through anim/frame-039.png
+% to an Overleaf folder named anim. No shell escape is needed in Overleaf.
+% Download the PDF and use a viewer that supports PDF animation, such as
+% desktop Adobe Acrobat Reader; playback is not guaranteed in web previews.
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=27mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{placeins}
+\usepackage[hidelinks]{hyperref}
+\usepackage{embedfile}
+\usepackage{animate}
+
+\captionsetup{font=small,labelfont=bf}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\newcommand{\ind}[1]{\mathbf{1}_{\{#1\}}}
+
+% A missing PNG produces a labeled placeholder rather than a compile error.
+\newcommand{\projectfigure}[1]{%
+  \IfFileExists{#1}{%
+    \includegraphics[width=\linewidth,height=0.67\textheight,keepaspectratio]{#1}%
+  }{%
+    \fbox{\parbox[c][36mm][c]{0.88\linewidth}{\centering
+      \textbf{Figure file not uploaded}\\[0.5em]
+      Add \texttt{\detokenize{#1}} to the project root.}}%
+  }%
+}
+
+% Enable inline playback only when all 40 optional frames are present.
+\newif\ifanimationready
+\newcount\animationindex
+\newcommand{\checkanimationframes}{%
+  \animationreadytrue
+  \animationindex=0\relax
+  \loop
+    \edef\animationfilename{anim/frame-\ifnum\animationindex<10 0\fi0\number\animationindex.png}%
+    \IfFileExists{\animationfilename}{}{\animationreadyfalse}%
+    \advance\animationindex by 1\relax
+  \ifnum\animationindex<40\relax
+  \repeat
+}
+
+\title{Strategic Dynamics and Probabilistic State Transitions in Biological Systems:
+A Computational Synthesis of Game Theory and Markov Models}
+\author{Lee Cheuk Man Gerard}
+\date{13 December 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This self-directed computational study compares five models of strategic change
+and probabilistic state transitions. In the Hawk--Dove game, the replicator
+equation has an attracting mixed evolutionarily stable strategy at a hawk
+frequency of \(0.4000\). In the zero-sum Rock--Paper--Scissors game, the exact
+dynamics conserve the product of the three strategy frequencies, whereas the
+explicit Euler method systematically decreases it. In one \(100\times100\)
+spatial Prisoner's Dilemma run at temptation \(b=1.65\), the cooperation
+fraction falls sharply, recovers, and ends at \(0.267\) after 200 generations.
+For a synthetic DNA sequence of length \(20{,}000\), the largest absolute
+entrywise difference between the estimated and generating transition matrices
+is \(0.0130\). In a separate two-state hidden Markov model of CpG-like regions,
+Viterbi and posterior decoding achieve per-position accuracies of \(0.9500\)
+and \(0.9490\), respectively, on 2,000 simulated bases. The comparison
+distinguishes an attracting population equilibrium, a conserved orbit,
+finite-time spatial coexistence, and a stationary probability law. The sequence
+experiments illustrate parameter recovery and decoding under known models;
+they do not validate a predictor on genomic data.
+\end{abstract}
+
+\noindent\textbf{Keywords:}
+replicator dynamics; evolutionarily stable strategy; spatial cooperation;
+Markov chains; hidden Markov models; CpG islands; numerical integration.
+
+\section{Introduction}
+
+A population can approach a stable strategic composition, cycle indefinitely,
+or form spatial patterns that are not captured by its overall strategy
+frequencies. A sequence model poses a different question: given successive
+observations, what transition law or hidden state structure can be inferred?
+Both problems involve state transitions, but the state, the transition rule,
+and the meaning of convergence differ. Evolutionary game theory describes
+selection through frequency-dependent payoffs \cite{maynardsmith,taylor}.
+Markov models describe probabilistic dependence along an ordered index and,
+in the hidden-state case, separate the states of interest from the symbols
+that are observed \cite{norris,durbin}.
+
+The question guiding this study is: \emph{Which conclusions about stability,
+persistence, and inference are supported by the mathematical model, and which
+depend on the numerical method or the particular simulated run?} The game
+experiments progress from a scalar replicator equation to cyclic dynamics on
+a simplex and then to local imitation on a lattice. The sequence experiments
+progress from estimating transitions between observed nucleotide symbols to
+decoding unobserved compositional regimes. The sequence index denotes
+position along a synthetic DNA string, not evolutionary time or mutation
+across generations. All reported experiments are simulations; the run record
+and implementation are described in Appendix~\ref{app:implementation}.
+
+\section{Evolutionary game dynamics}
+
+\subsection{Replicator framework}
+
+For \(m\) strategies, let \(\boldsymbol{x}\) be a column vector of strategy
+frequencies in the simplex
+\[
+\Delta_{m-1} =
+\left\{ \boldsymbol{x}\in[0,1]^m :
+          \sum_{i=1}^{m}x_i=1 \right\}.
+\]
+With row-player payoff matrix \(M\), random matching gives expected payoff
+\((M\boldsymbol{x})_i\) to strategy \(i\) and mean payoff
+\(\boldsymbol{x}^{\mathsf T}M\boldsymbol{x}\) to the population. The replicator
+equation is
+\begin{equation}
+\dot{x}_i =
+x_i\left((M\boldsymbol{x})_i -
+         \boldsymbol{x}^{\mathsf T}M\boldsymbol{x}\right).
+\label{eq:replicator}
+\end{equation}
+Thus strategies grow in proportion to their payoff advantage over the
+population mean. Summing \eqref{eq:replicator} over all strategies gives zero
+on the simplex, and the factor \(x_i\) makes each face invariant. In particular,
+an absent strategy does not reappear under this model.
+
+\subsection{Hawk--Dove: an attracting mixed strategy}
+
+Let \(x\) be the hawk frequency, \(V\) the resource value, and \(C\) the cost
+of a fight, with \(0<V<C\). In the order Hawk, Dove, the payoff matrix is
+\[
+M_{\mathrm{HD}} =
+\begin{pmatrix}
+(V-C)/2 & V\\
+0       & V/2
+\end{pmatrix}.
+\]
+The payoff difference is \(f_{\mathrm H}-f_{\mathrm D}=(V-Cx)/2\). Substituting
+into \eqref{eq:replicator} gives
+\begin{equation}
+\dot{x}=f(x)=\frac12 x(1-x)(V-Cx).
+\label{eq:hd}
+\end{equation}
+The fixed points are \(0\), \(1\), and \(x^*=V/C\). For an interior initial
+condition the flow is increasing below \(x^*\) and decreasing above it, so
+\(x^*\) attracts every solution starting in \((0,1)\). The boundary points
+remain fixed if used as exact initial conditions. With \(V=2.0\) and \(C=5.0\),
+\[
+x^*=0.4000,
+\qquad
+f'(x^*)=-\tfrac C2 x^*(1-x^*)=-0.6.
+\]
+The derivative gives a local exponential relaxation rate of \(0.6\) in the
+model's time units; it does not determine the entire approach from an
+arbitrary starting point.
+
+Dynamical attraction and evolutionary stability can be verified separately.
+Let \(\boldsymbol{p}(q)=(q,1-q)^{\mathsf T}\) be a mixed strategy, and let
+\(u(a,q)=\boldsymbol{p}(a)^{\mathsf T}M_{\mathrm{HD}}\boldsymbol{p}(q)\).
+Against the resident \(x^*\), both pure strategies have the same payoff, so
+\(u(x^*,x^*)=u(q,x^*)\) for any mutant frequency \(q\). The second
+evolutionarily stable strategy (ESS) condition is strict for \(q\ne x^*\):
+\[
+u(x^*,q)-u(q,q)
+=(x^*-q)\frac{V-Cq}{2}
+=\frac C2(x^*-q)^2>0.
+\]
+Thus the interior fixed point is also an ESS \cite{maynardsmith}.
+
+The Python implementation used explicit Euler with step \(h=0.005\) up to
+\(t=30\), clipping each updated value to \([0,1]\). Table~\ref{tab:hd} gives
+the first sampled time at which \(\lvert x-x^*\rvert<0.01\), rather than a
+time at which the exact equilibrium is reached. As an analytical check, for
+these parameters an antiderivative of \(1/f(x)\), away from the equilibria,
+is
+\[
+F(x)=\log x+\frac23\log(1-x)-\frac53\log\lvert x-0.4\rvert.
+\]
+If \(x_b\) is the tolerance boundary on the same side of \(x^*\) as the
+initial value \(x_0\), the exact continuous-time crossing is
+\(F(x_b)-F(x_0)\). For \(x_0=0.01\), \(x_b=0.39\) gives approximately
+\(9.4467\), consistent with the reported first-entry time of \(9.45\).
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Hawk--Dove first-entry times for the strict tolerance
+  \(\lvert x-x^*\rvert<0.01\). Times are reported to two decimal places
+  in the order of the initial conditions used in the script.}
+  \label{tab:hd}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}l*{9}{r}@{}}
+    \toprule
+    \(x_0\) & 0.01 & 0.05 & 0.15 & 0.30 & 0.50 & 0.70 & 0.85 & 0.95 & 0.99\\
+    \midrule
+    Time & 9.45 & 7.68 & 6.09 & 4.00 & 3.75 & 5.58 & 6.53 & 7.48 & 8.63\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Rock--Paper--Scissors: exact cycles and numerical drift}
+
+Write \(\boldsymbol{x}=(R,P,S)^{\mathsf T}\) for the frequencies of Rock,
+Paper, and Scissors. The script implements the antisymmetric payoff matrix
+\[
+M_{\mathrm{RPS}} =
+\begin{pmatrix}
+ 0 & -1 &  1\\
+ 1 &  0 & -1\\
+-1 &  1 &  0
+\end{pmatrix}.
+\]
+Because \(\boldsymbol{x}^{\mathsf T}M_{\mathrm{RPS}}\boldsymbol{x}=0\), the
+replicator equations reduce to
+\[
+\dot R=R(S-P),\qquad \dot P=P(R-S),\qquad \dot S=S(P-R).
+\]
+For an interior trajectory, \(H(\boldsymbol{x})=RPS\) is a first integral:
+\begin{equation}
+\frac{\mathrm d}{\mathrm dt}\log H
+=(S-P)+(R-S)+(P-R)=0.
+\label{eq:rpsinvariant}
+\end{equation}
+The unique interior equilibrium is
+\(\boldsymbol{x}^*=(1/3,1/3,1/3)^{\mathsf T}\), where \(H\) attains its
+maximum \(1/27\). For \(0<H<1/27\), strict concavity of \(\log H\) on the
+simplex interior implies that its level set is a closed curve around
+\(\boldsymbol{x}^*\). The vector field is tangent to the curve and has no
+zero on it, so each non-equilibrium interior solution is periodic. The
+equilibrium is a neutral centre, not an attractor \cite{hofbauer}.
+
+The simulation used explicit Euler with \(h=0.01\) up to \(t=60\), followed
+by clipping and normalisation. The drift in the product can be explained
+without invoking either operation. Let
+\(\boldsymbol{a}_n=M_{\mathrm{RPS}}\boldsymbol{x}_n\). In exact arithmetic
+and for this step size, the raw update \(x_{i,n+1}=x_{i,n}(1+h a_{i,n})\)
+is positive for interior states and has unit sum. Since
+\(\sum_i a_{i,n}=0\), the three positive factors \(1+h a_{i,n}\) have
+arithmetic mean one. The arithmetic--geometric mean inequality gives
+\[
+\frac{H_{n+1}}{H_n}=\prod_{i=1}^3(1+h a_{i,n})\leq 1,
+\]
+with strict inequality off the equilibrium. More precisely,
+\[
+\log H_{n+1}-\log H_n
+=-\frac{h^2}{2}\sum_{i=1}^3 a_{i,n}^2+O(h^3).
+\]
+The method therefore produces a systematic outward drift across the exact
+level curves. This effect is smallest near the centre and is consistent with
+all six decreases in Table~\ref{tab:rps}.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Rock--Paper--Scissors invariant diagnostic. The absolute
+  differences were calculated before rounding the displayed products.
+  Exact continuous-time solutions would give zero difference.}
+  \label{tab:rps}
+  \begin{tabular}{@{}clrrr@{}}
+    \toprule
+    Run & Initial \((R,P,S)\) & \(H(0)\) & \(H(60)\) &
+    \(\lvert H(60)-H(0)\rvert\)\\
+    \midrule
+    1 & \((0.60,0.25,0.15)\) & 0.02250 & 0.02049 & \(2.01\times10^{-3}\)\\
+    2 & \((0.20,0.60,0.20)\) & 0.02400 & 0.02208 & \(1.92\times10^{-3}\)\\
+    3 & \((0.33,0.33,0.34)\) & 0.03703 & 0.03702 & \(2.44\times10^{-6}\)\\
+    4 & \((0.50,0.45,0.05)\) & 0.01125 & 0.00934 & \(1.91\times10^{-3}\)\\
+    5 & \((0.15,0.15,0.70)\) & 0.01575 & 0.01362 & \(2.13\times10^{-3}\)\\
+    6 & \((0.45,0.05,0.50)\) & 0.01125 & 0.00934 & \(1.91\times10^{-3}\)\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Runs 4 and 6 are related by a cyclic permutation of the strategy labels,
+which leaves the equations and update scheme unchanged. Their product loss
+is about \(17\%\) relative to its initial value. Thus the absolute deviations
+are small on the scale of the simplex, but conservation is not uniformly
+accurate in relative terms. The oscillations in Figure~\ref{fig:games}
+illustrate cyclic dominance; their apparent closure does not establish
+numerical conservation.
+
+\begin{figure}[!htbp]
+  \centering
+  \projectfigure{fig1_game_theory.png}
+  \caption{Replicator dynamics. Top: Hawk--Dove time courses and scalar
+  vector field. Bottom: Rock--Paper--Scissors trajectories in barycentric
+  coordinates \((P+S/2,\sqrt{3}S/2)\) and strategy frequencies for run~1.
+  The exact Rock--Paper--Scissors orbits are closed; the plotted Euler
+  approximations have the drift quantified in Table~\ref{tab:rps}.}
+  \label{fig:games}
+\end{figure}
+
+\FloatBarrier
+
+\subsection{Spatial Prisoner's Dilemma: local imitation and persistence}
+
+The spatial experiment is a Nowak--May-style lattice model \cite{nowak}.
+Sites form a periodic square lattice
+\(\Lambda=(\mathbb{Z}/L\mathbb{Z})^2\), with \(L=100\). Write \(X_i(g)=1\)
+for a cooperator at site \(i\) in generation \(g\), and \(X_i(g)=0\) for a
+defector. The initial state is sampled independently at each site with
+cooperation probability \(1/2\). The pairwise payoff matrix, in the order
+cooperate, defect, is
+\[
+M_{\mathrm{PD}}=
+\begin{pmatrix}
+1 & 0\\
+b & 0
+\end{pmatrix},
+\qquad b=1.65.
+\]
+This is a weak Prisoner's Dilemma because the two payoffs against a defector
+are equal. Each site plays its eight Moore neighbours (horizontal, vertical,
+and diagonal), excluding itself. If \(\mathcal{N}(i)\) is this neighbourhood,
+the number of cooperating neighbours and the total payoff at \(i\) are
+\[
+n_i(g)=\sum_{j\in\mathcal{N}(i)} X_j(g),
+\qquad
+\Pi_i(g)=\bigl[X_i(g)+b(1-X_i(g))\bigr]n_i(g).
+\]
+The update is synchronous. Each focal site compares the accumulated scores
+of its neighbours \emph{and itself}, then takes the strategy of the winner:
+\[
+j_i^*(g)=
+\argmax_{j\in\{i\}\cup\mathcal{N}(i)}
+\{\Pi_j(g)+U_{gij}\},
+\qquad
+X_i(g+1)=X_{j_i^*(g)}(g).
+\]
+The independent perturbations \(U_{gij}\) are uniform on \([0,10^{-6})\).
+At the chosen \(b\), this scale breaks ties without reversing distinct
+payoff rankings. The use of periodic boundaries and the exclusion of
+self-play from scoring are part of the model specification.
+
+The global cooperation fraction is \(c_g=L^{-2}\sum_{i\in\Lambda}X_i(g)\).
+The run record gives
+\[
+c_0=0.494,\qquad
+c_{200}=0.267,\qquad
+\frac{1}{50}\sum_{g=151}^{200}c_g=0.298.
+\]
+Figure~\ref{fig:spatial} shows the early contraction to a small cooperative
+patch (about \(0.01\) of the lattice at generation 10), followed by
+spatially structured recovery (about \(0.15\) at generation 50 and \(0.31\)
+at generation 150). By contrast, random matching with the same payoff
+matrix in a well-mixed replicator model would give
+\(\dot c=(1-b)c^2(1-c)<0\) for \(0<c<1\). That comparison shows why the
+spatial arrangement, not just the payoff matrix, matters when interpreting
+the observed recovery.
+
+The temptation was lowered to \(b=1.65\) to illustrate persistence rather
+than rapid extinction. Both strategies remain present at generation 200
+in this seed, but neither a coexistence threshold nor asymptotic
+coexistence follows from a single finite trajectory.
+
+\begin{figure}[!htbp]
+  \centering
+  \projectfigure{fig2_spatial_game.png}
+  \caption{Spatial Prisoner's Dilemma on the \(100\times100\) periodic
+  lattice. Snapshots show generations 0, 10, 50, and 150; blue denotes
+  cooperation and red denotes defection. The lower panel shows the global
+  cooperation fraction from generation 0 through 200.}
+  \label{fig:spatial}
+\end{figure}
+
+\FloatBarrier
+
+\section{Observable Markov chains for synthetic DNA}
+
+\subsection{Model and likelihood estimation}
+
+Let \(X_t\in\mathcal{A}=\{\mathrm{A},\mathrm{C},\mathrm{G},\mathrm{T}\}\)
+denote the base at position \(t\). A first-order, homogeneous Markov chain
+satisfies
+\[
+\Pr(X_{t+1}=j\mid X_1,\ldots,X_t)=P_{X_tj}.
+\]
+Using the alphabet order above for both rows and columns, the generating
+matrix was
+\[
+P=
+\begin{pmatrix}
+0.30&0.20&0.30&0.20\\
+0.10&0.40&0.10&0.40\\
+0.25&0.25&0.25&0.25\\
+0.20&0.30&0.20&0.30
+\end{pmatrix}.
+\]
+The Python script drew \(X_1\) uniformly and then sampled
+\(N=20{,}000\) bases in total, yielding \(N-1\) adjacent transitions.
+Define the transition and origin counts by
+\[
+n_{ij}=\sum_{t=1}^{N-1}\ind{X_t=i,\;X_{t+1}=j},
+\qquad n_i=\sum_j n_{ij}.
+\]
+Conditional on \(X_1\), the log likelihood for a candidate row-stochastic
+matrix \(Q\) is \(\ell(Q)=\sum_{i,j}n_{ij}\log Q_{ij}\), with zero-count
+terms omitted. Maximising row by row subject to the row-sum constraint gives
+\begin{equation}
+\widehat P_{ij}=\frac{n_{ij}}{n_i}\quad\text{when }n_i>0.
+\label{eq:markovmle}
+\end{equation}
+An unvisited origin state would provide no information about its outgoing
+row. All four states contributed transitions in this run, so all four
+rows were estimated directly without smoothing.
+
+\subsection{Stationarity and numerical recovery}
+
+Every entry of \(P\) is positive, so the finite chain is irreducible and
+aperiodic. Its unique stationary row vector satisfies
+\(\pi P=\pi\), with \(\sum_i\pi_i=1\) \cite{norris}. The repeated columns
+imply \(\pi_{\mathrm A}=\pi_{\mathrm G}=a\) and
+\(\pi_{\mathrm C}=\pi_{\mathrm T}=\tfrac12-a\). The first component of
+\(\pi P=\pi\) then gives \(a=0.55a+0.30(\tfrac12-a)\), hence
+\[
+\pi=(0.2000,\,0.3000,\,0.2000,\,0.3000).
+\]
+The code obtains the same result numerically from the eigenvector of
+\(P^{\mathsf T}\) associated with eigenvalue one. For this particular
+matrix one can also describe convergence of the probability law exactly:
+for any starting row distribution \(\mu\) and integer \(k\geq 1\),
+\[
+\mu P^k-\pi=4^{-(k-1)}(\mu P-\pi).
+\]
+Indeed, both \(\mu P\) and \(\pi\) have equal A/G and C/T components.
+Their difference is proportional to \((1,-1,1,-1)\), which is a left
+eigenvector of \(P\) with eigenvalue \(1/4\).
+
+This law convergence is distinct from the convergence of running
+frequencies along a single realisation. The latter are
+\(\widehat{\pi}_i(n)=n^{-1}\sum_{t=1}^{n}\ind{X_t=i}\)
+and converge almost surely to \(\pi_i\) by the ergodic theorem. Similarly,
+\(n_{ij}/(N-1)\) converges to \(\pi_iP_{ij}\), so
+\eqref{eq:markovmle} is consistent. Table~\ref{tab:dna} reports the final
+frequencies. The largest displayed frequency discrepancy is \(0.0036\)
+for G, while the logged transition-matrix discrepancy is
+\[
+\max_{i,j}\lvert \widehat P_{ij}-P_{ij}\rvert=0.0130.
+\]
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Theoretical stationary probabilities and empirical frequencies
+  for the synthetic DNA sequence of length \(20{,}000\).}
+  \label{tab:dna}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Quantity & A & C & G & T\\
+    \midrule
+    Stationary probability & 0.2000 & 0.3000 & 0.2000 & 0.3000\\
+    Empirical frequency    & 0.1989 & 0.2980 & 0.2036 & 0.2995\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The estimate displayed in Figure~\ref{fig:dna} is
+\[
+\widehat P\ \text{(rounded)}=
+\begin{pmatrix}
+0.295&0.192&0.313&0.200\\
+0.098&0.394&0.102&0.406\\
+0.252&0.251&0.260&0.238\\
+0.199&0.305&0.194&0.302
+\end{pmatrix}.
+\]
+Rounding may make a displayed row sum differ slightly from one. The figure
+compares recovery of the generating law in this specific sample, not the
+adequacy of a first-order chain for real genomic sequence.
+
+\begin{figure}[!htbp]
+  \centering
+  \projectfigure{fig3_dna_markov.png}
+  \caption{First-order Markov chain for a synthetic DNA sequence. The
+  heatmaps compare the generating and estimated transition probabilities.
+  The lower panels compare stationary and empirical base frequencies and
+  show running frequencies against sequence length on a logarithmic axis.}
+  \label{fig:dna}
+\end{figure}
+
+\FloatBarrier
+
+\section{A hidden Markov model of CpG-like regimes}
+
+\subsection{Generative model}
+
+Let \(Z_t\in\{0,1\}\) denote an unobserved background or CpG-like state and
+\(Y_t\in\mathcal{A}\) the observed base at position \(t\).
+The hidden states follow a Markov chain; conditional on the state path,
+the observations are independent, with each emission depending only on
+the state at that position. The script generates \(T=2000\) positions with
+hidden transition matrix \(A\), emission matrix \(B\), and initial
+distribution \(\nu\):
+\[
+A=
+\begin{pmatrix}
+0.98&0.02\\
+0.05&0.95
+\end{pmatrix},
+\qquad
+B=
+\begin{pmatrix}
+0.30&0.20&0.20&0.30\\
+0.05&0.45&0.45&0.05
+\end{pmatrix},
+\qquad
+\nu=(0.70,\,0.30).
+\]
+Rows of \(B\) index the hidden states, and columns follow the alphabet order
+A, C, G, T. Writing \(b_j(a)=\Pr(Y_t=a\mid Z_t=j)\), the joint likelihood
+of a state path \(z\) and observed sequence \(y\) is
+\begin{equation}
+p(z,y)=\nu_{z_1}b_{z_1}(y_1)
+       \prod_{t=2}^{T} A_{z_{t-1},z_t}b_{z_t}(y_t).
+\label{eq:hmmjoint}
+\end{equation}
+
+The high self-transition probabilities produce persistent blocks. An
+untruncated run in state \(j\) has geometric length with mean
+\((1-A_{jj})^{-1}\): 50 positions for the background and 20 for the enriched
+state. The stationary fraction of state 1 is
+\(0.02/(0.02+0.05)=2/7\), which is a long-run probability, not the
+fraction that must occur in an individual sequence.
+
+The transition persistence and emission separation were set deliberately
+to make the simulated blocks visible. The probability of emitting C or G
+is \(0.40\) in state 0 and \(0.90\) in state 1. Within either state, C and G
+have equal emission probabilities, as do A and T. The likelihood therefore
+distinguishes the hidden regimes through the pattern of GC versus AT bases;
+it does not distinguish C followed by G from other arrangements of those
+same categories. The enriched state is a teaching model for CpG-like
+segmentation, not a direct model of CpG dinucleotide enrichment relative
+to background composition \cite{durbin,gardiner}.
+
+\subsection{Viterbi and forward--backward decoding}
+
+Both decoders use the generating \(A\), \(B\), and \(\nu\). No parameters
+were fitted from the observed sequence. Viterbi decoding finds the single
+most probable entire hidden path given \(y\), equivalently maximising
+\eqref{eq:hmmjoint} over \(z\). Define the log score for a partial path
+ending in state \(j\) by the recurrence
+\begin{align*}
+\delta_1(j) &= \log\nu_j+\log b_j(y_1),\\
+\delta_t(j) &= \log b_j(y_t)+
+ \max_i\{\delta_{t-1}(i)+\log A_{ij}\},\qquad t=2,\ldots,T,\\
+\psi_t(j) &= \argmax_i\{\delta_{t-1}(i)+\log A_{ij}\}.
+\end{align*}
+The final state maximises \(\delta_T\), and earlier states are recovered by
+backtracking through \(\psi_t\) \cite{rabiner}.
+
+Forward--backward decoding instead computes the marginal smoothing
+probabilities. With
+\(\alpha_t(j)=\Pr(Y_{1:t}=y_{1:t},Z_t=j)\) and
+\(\beta_t(j)=\Pr(Y_{t+1:T}=y_{t+1:T}\mid Z_t=j)\),
+the unscaled recursions are
+\begin{align*}
+\alpha_1(j)&=\nu_j b_j(y_1),&
+\alpha_t(j)&=b_j(y_t)\sum_i\alpha_{t-1}(i)A_{ij}
+&& (t\geq2),\\
+\beta_T(i)&=1,&
+\beta_t(i)&=\sum_j A_{ij}b_j(y_{t+1})\beta_{t+1}(j)
+&& (t<T).
+\end{align*}
+At each position, the posterior probability and marginal decoder are
+\[
+\gamma_t(j)=\Pr(Z_t=j\mid Y_{1:T}=y_{1:T})
+=\frac{\alpha_t(j)\beta_t(j)}
+       {\sum_i\alpha_t(i)\beta_t(i)},
+\qquad
+\widehat z_t^{\,\mathrm{post}}=\argmax_j\gamma_t(j).
+\]
+The implementation rescales the forward and backward vectors separately
+to prevent underflow. The state-independent rescaling factors cancel in
+the posterior ratio.
+
+The two decoders optimise different losses. Viterbi minimises the
+conditional probability of getting the \emph{whole path} wrong. Posterior
+decoding minimises expected Hamming loss, because the conditional expected
+number of wrong labels is
+\(\sum_t [1-\gamma_t(\widehat z_t)]\), which can be minimised separately
+at each position. Neither objective implies that one decoder must have
+the higher realised per-position score on every sequence.
+
+\subsection{Numerical results}
+
+The simulated sequence contained 427 positions in state 1, a fraction of
+\(0.2135\). Per-position accuracy was calculated against the known simulated
+labels as
+\[
+\operatorname{Acc}(\widehat z,z)=
+\frac{1}{T}\sum_{t=1}^{T}\ind{\widehat z_t=z_t}.
+\]
+Table~\ref{tab:hmm} includes the always-background rule as a derived
+baseline for the class imbalance in this sample.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Hidden Markov model results for 2,000 simulated positions.
+  The always-background baseline is derived from the realised state
+  fraction; the other proportions are those in the run log.}
+  \label{tab:hmm}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    Quantity & Proportion & Count out of 2,000\\
+    \midrule
+    True CpG-like state fraction & 0.2135 & 427\\
+    Always-background accuracy   & 0.7865 & 1573\\
+    Viterbi accuracy             & 0.9500 & 1900\\
+    Posterior decoding accuracy  & 0.9490 & 1898\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Viterbi gives two more correct positions in total, a difference of
+\(0.10\) percentage points on this sequence. That result does not contradict
+the expected Hamming-loss optimality of posterior decoding and is not
+evidence of a general Viterbi advantage. Figure~\ref{fig:hmm} also shows
+why accuracy does not fully describe segmentation quality: several
+boundaries in the first 400 positions are displaced, and some short true
+segments are absent from the Viterbi path.
+
+\begin{figure}[!htbp]
+  \centering
+  \projectfigure{fig4_cpg_hmm.png}
+  \caption{Two-state hidden Markov model for synthetic CpG-like
+  segmentation. The panels show the transition and emission matrices,
+  the true and Viterbi state tracks for the first 400 positions, the
+  smoothed probability of state 1 along the full sequence, and
+  per-position decoding accuracies.}
+  \label{fig:hmm}
+\end{figure}
+
+\FloatBarrier
+
+\section{Synthesis and limitations}
+
+\paragraph{Convergence on a simplex has different mathematical meanings.}
+The replicator equation and the law of the observable Markov chain both
+evolve on simplices. Nevertheless, a replicator frequency vector experiences
+a nonlinear drift because payoffs depend on the vector itself. A Markov
+law evolves linearly by \(\mu\mapsto\mu P\). Relative entropy makes the
+comparison precise. For probability vectors \(p,q\), write
+\(D(p\|q)=\sum_i p_i\log(p_i/q_i)\), with the usual convention for zero
+terms. In Hawk--Dove, differentiation along an interior trajectory gives
+\[
+\frac{\mathrm d}{\mathrm dt}
+ D\bigl(\boldsymbol{p}(x^*)\|\boldsymbol{p}(x(t))\bigr)
+ =\frac{x-x^*}{x(1-x)}\dot{x}
+ =-\frac C2(x-x^*)^2.
+\]
+It is therefore strictly decreasing away from the ESS. For exact
+Rock--Paper--Scissors dynamics, taking
+\(\boldsymbol{u}=(1/3,1/3,1/3)^{\mathsf T}\) instead gives
+\(D(\boldsymbol{u}\|\boldsymbol{x})=-\log 3-\frac13\log H\), which is
+constant by \eqref{eq:rpsinvariant}. For the observable Markov chain,
+the log-sum inequality gives
+\[
+D(\mu P\|\pi)=D(\mu P\|\pi P)\leq D(\mu\|\pi).
+\]
+This last result concerns a distribution over states, not a claim that
+the running frequencies of a single random path approach \(\pi\)
+monotonically.
+
+\paragraph{The choice of state matters.}
+The complete spatial configuration is itself a finite-state Markov chain
+under the imitation rule and fresh tie-breaking noise. Its global
+cooperation fraction, however, is not generally a sufficient state.
+Sixteen isolated cooperators with no mutual neighbours all switch to
+defection at the next update, whereas the interior cooperators in a
+\(4\times4\) cooperative block cannot switch in that update because their
+candidates are all cooperators. The two configurations have the same
+cooperation fraction and different next fractions. Both homogeneous
+configurations are absorbing, so the full lattice chain has at least two
+stationary point masses. Its last-50-generation mean cannot be interpreted
+as a unique stationary mean. In the HMM, the hidden state is Markov, but
+the observations need not be first-order Markov: earlier observations can
+still change the inferred state distribution and hence the prediction for
+the next base.
+
+\paragraph{What should be tested next.}
+Step-size refinement would quantify how much of the Rock--Paper--Scissors
+orbit error is due to Euler integration, and an alternative scheme could
+be judged directly by product drift. To assess spatial persistence,
+replicated seeds and a sweep over \(b\) should report the frequency and
+timing of extinction, not only the mean among runs that retain
+cooperators. For the observable chain, repeated simulations at several
+sequence lengths would characterise transition estimation error. For
+the HMM, experiments with weaker emission contrast and shorter segments
+would test sensitivity to the deliberately clear separation used here.
+State-1 precision and recall, interval overlap, and boundary error would
+complement per-position accuracy. A biological validation would further
+require annotated genomic data and a model that represents dinucleotide
+context. None of these additional tests is part of the reported run.
+
+\section{Conclusion}
+
+The five simulations support different conclusions because they address
+different mathematical objects. In Hawk--Dove, the restoring payoff
+difference accounts for convergence to the mixed ESS. In
+Rock--Paper--Scissors, the invariant establishes exact periodicity and
+exposes a systematic error in the numerical approximation. In the
+spatial game, local configuration permits cooperative recovery during
+the observed window, without establishing long-run coexistence. The
+sequence experiments separate estimation of observable transitions from
+inference about hidden regimes and show why two optimal decoders can
+differ in their predictions. The main lesson is to specify the state
+and the diagnostic before interpreting a simulation: first-entry time,
+invariant drift, spatial persistence, transition error, and decoding
+accuracy answer different questions.
+
+\appendix
+
+\section{Implementation and supplementary material}
+\label{app:implementation}
+
+\subsection{Python workflow and run record}
+
+The implementation is \nolinkurl{biology_game_theory_markov.py}.
+It uses NumPy for simulation and array operations, and Matplotlib with
+the non-interactive \texttt{Agg} backend for plotting. The functions
+\texttt{integrate\_hd} and \texttt{integrate\_rps} implement the fixed-step
+Euler schemes. The lattice routine \texttt{spatial\_pd\_sim} uses
+\texttt{np.roll} for periodic shifts and stacks the local payoff and
+strategy arrays so the winning strategies can be selected synchronously.
+Its reported call uses its own generator seeded with 42 and
+\texttt{store\_all=True}. The observed Markov chain and the HMM are
+simulated in that order using the same script-level
+\texttt{np.random.default\_rng(42)} generator; changing the draw order
+can therefore change the reported realisations.
+
+The HMM code uses \texttt{viterbi} for log-domain optimisation and
+\texttt{forward\_backward} for scaled smoothing. The four PNGs are saved
+at 150 dpi. The run log, \nolinkurl{numerical_results.txt}, records the
+timestamp \texttt{2026-12-13 14:29:16}; the timezone is not recorded.
+The tables reproduce that log at its reported precision, with initial
+conditions and algorithm settings taken from the script. Values derived
+from the recorded outputs, such as the HMM baseline, are identified as
+such. Python and library versions were not specified in the run record.
+
+\IfFileExists{numerical_results.txt}{%
+  \embedfile[desc={Original numerical results log},mimetype=text/plain]{numerical_results.txt}%
+  \par\noindent The original text log is also embedded in this PDF.
+}{}
+
+\subsection{Spatial animation supplement}
+\label{app:animation}
+
+The GIF saved by the script samples every fifth generation and is exported
+with a nominal playback rate of 15 frames per second. It contains 40
+frames, covering generations \(0,5,\ldots,195\). The cooperation trace
+in Figure~\ref{fig:spatial}, unlike the GIF, includes generation 200.
+
+\IfFileExists{fig2_spatial_pd_animation.gif}{%
+  \embedfile[desc={Spatial Prisoner's Dilemma animation},mimetype=image/gif]{fig2_spatial_pd_animation.gif}%
+  \par\noindent The original GIF, \nolinkurl{fig2_spatial_pd_animation.gif},
+  is embedded in this PDF. It can be saved from the Attachments panel
+  of a PDF reader that supports embedded files.
+}{%
+  \par\noindent The GIF is not embedded in this copy.
+  Figure~\ref{fig:spatial} provides the static view of the same simulation.
+}
+
+\checkanimationframes
+\ifanimationready
+  \begin{center}
+    \animategraphics[controls,loop,poster=first,width=0.55\linewidth]
+      {15}{anim/frame-}{000}{039}
+  \end{center}
+  \noindent In-page playback requires a compatible PDF viewer.
+\fi
+
+\begin{thebibliography}{9}
+
+\bibitem{maynardsmith}
+Maynard Smith, J. (1982).
+\emph{Evolution and the Theory of Games}.
+Cambridge University Press.
+
+\bibitem{taylor}
+Taylor, P.~D., and Jonker, L.~B. (1978).
+Evolutionarily stable strategies and game dynamics.
+\emph{Mathematical Biosciences}, 40(1--2), 145--156.
+
+\bibitem{hofbauer}
+Hofbauer, J., and Sigmund, K. (1998).
+\emph{Evolutionary Games and Population Dynamics}.
+Cambridge University Press.
+
+\bibitem{nowak}
+Nowak, M.~A., and May, R.~M. (1992).
+Evolutionary games and spatial chaos.
+\emph{Nature}, 359, 826--829.
+\href{https://doi.org/10.1038/359826a0}{doi:10.1038/359826a0}.
+
+\bibitem{norris}
+Norris, J.~R. (1997).
+\emph{Markov Chains}.
+Cambridge University Press.
+
+\bibitem{durbin}
+Durbin, R., Eddy, S.~R., Krogh, A., and Mitchison, G. (1998).
+\emph{Biological Sequence Analysis: Probabilistic Models of Proteins and
+Nucleic Acids}.
+Cambridge University Press.
+
+\bibitem{rabiner}
+Rabiner, L.~R. (1989).
+A tutorial on hidden Markov models and selected applications in speech
+recognition.
+\emph{Proceedings of the IEEE}, 77(2), 257--286.
+\href{https://doi.org/10.1109/5.18626}{doi:10.1109/5.18626}.
+
+\bibitem{gardiner}
+Gardiner-Garden, M., and Frommer, M. (1987).
+CpG islands in vertebrate genomes.
+\emph{Journal of Molecular Biology}, 196(2), 261--282.
+
+\end{thebibliography}
+
+\end{document}

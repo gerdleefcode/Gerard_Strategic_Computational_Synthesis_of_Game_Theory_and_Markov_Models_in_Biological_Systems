@@ -1,0 +1,49 @@
+Numerical Results — generated 2026-12-13 14:29:16
+========================================================================
+========================================================================
+SECTION 1 — EVOLUTIONARY GAME THEORY
+========================================================================
+
+[Hawk–Dove Game]
+  Value V = 2.0, Cost C = 5.0
+  Mixed ESS hawk fraction x* = V/C = 0.4000
+  Convergence times (|x - x*| < 0.01): 9.45, 7.68, 6.09, 4.00, 3.75, 5.58, 6.53, 7.48, 8.63
+
+[Rock–Paper–Scissors — cyclic dominance]
+  Interior equilibrium: (1/3, 1/3, 1/3); trajectories are closed orbits
+  Traj 1: initial R·P·S = 0.02250, final = 0.02049 (near-conserved, |diff| = 2.01e-03)
+  Traj 2: initial R·P·S = 0.02400, final = 0.02208 (near-conserved, |diff| = 1.92e-03)
+  Traj 3: initial R·P·S = 0.03703, final = 0.03702 (near-conserved, |diff| = 2.44e-06)
+  Traj 4: initial R·P·S = 0.01125, final = 0.00934 (near-conserved, |diff| = 1.91e-03)
+  Traj 5: initial R·P·S = 0.01575, final = 0.01362 (near-conserved, |diff| = 2.13e-03)
+  Traj 6: initial R·P·S = 0.01125, final = 0.00934 (near-conserved, |diff| = 1.91e-03)
+
+[Spatial Prisoner's Dilemma — Nowak–May lattice]
+  * Note: b lowered to 1.65 to ensure stable coexistence (prevents rapid extinction of cooperators) *
+  Lattice 100×100, b = 1.65, 200 generations
+  Initial cooperation:             0.494
+  Final cooperation:               0.267
+  Mean cooperation (last 50 gens): 0.298
+
+========================================================================
+SECTION 2 — MARKOV CHAINS IN BIOINFORMATICS
+========================================================================
+
+[DNA sequence as a first-order Markov chain]
+  Sequence length N = 20000
+  Max |P_hat − P_true| = 0.0130
+  Stationary distribution (theory):   A=0.2000  C=0.3000  G=0.2000  T=0.3000
+  Empirical base frequencies:          A=0.1989  C=0.2980  G=0.2036  T=0.2995
+
+[Hidden Markov Model — CpG island detection]
+  * Note: Transition/emission probabilities strengthened for clearer visual signals *
+  Sequence length: 2000
+  True CpG fraction:            0.2135
+  Viterbi accuracy:             0.9500
+  Posterior decoding accuracy:  0.9490
+
+[Saved] fig1_game_theory.png
+[Saved] fig2_spatial_game.png
+[Saved] fig2_spatial_pd_animation.gif  (bonus animation)
+[Saved] fig3_dna_markov.png
+[Saved] fig4_cpg_hmm.png
